@@ -24,7 +24,7 @@ import {
   getDatabase, ref, push, set, remove, onValue, onDisconnect, serverTimestamp, connectDatabaseEmulator,
 } from 'https://www.gstatic.com/firebasejs/13.4.0/firebase-database.js';
 import { firebaseConfig, EDITOR_UIDS } from './firebase-config.js';
-import { DEFAULT_TEMPLATES, STATUSES, LEAVE_KINDS, maskEmail, DEFAULT_HOURS, siteOpenNowAt } from './rules.js';
+import { DEFAULT_TEMPLATES, STATUSES, LEAVE_KINDS, maskEmail, DEFAULT_HOURS, siteOpenNowAt, countOnline } from './rules.js';
 
 // 測試用：本機網址加上 ?emulator 時改連 Firebase 模擬器（npm run test:e2e）
 const EMULATOR = ['localhost', '127.0.0.1'].includes(location.hostname) && new URLSearchParams(location.search).has('emulator');
@@ -677,11 +677,12 @@ export function watchOnline(cb) {
   let connected = false;
   let offset = 0; // 伺服器時間 - 本機時間
   // 離線時不送心跳：否則排隊的寫入會在重連後把已清掉的舊紀錄寫回來（沒有 onDisconnect，會一直殘留）
-  // 登入時一併帶上 uid，冒險者清單才知道誰在線
+  // 登入時一併帶上 uid，冒險者清單才知道誰在線；帶上裝置代號，同一台的多個視窗只算一人
   const beat = () => {
     if (!connected || !mine) return;
     const uid = auth.currentUser?.uid;
-    set(mine, uid ? { t: serverTimestamp(), uid } : { t: serverTimestamp() }).catch(() => {});
+    const v = { t: serverTimestamp(), d: deviceId() };
+    set(mine, uid ? { ...v, uid } : v).catch(() => {});
     recordVisit();
   };
   // 登入／登出時立刻更新；RTDB 可能還沒拿到新的登入憑證，稍後再補送兩次
@@ -700,16 +701,14 @@ export function watchOnline(cb) {
   setInterval(beat, HEARTBEAT);
   onValue(ref(rtdb, 'presence'), (snap) => {
     const now = Date.now() + offset;
-    let n = 0;
-    let anon = 0;
-    const uids = new Set();
+    const entries = [];
     snap.forEach((c) => {
       const v = c.val() || {};
       if (typeof v.t !== 'number' || now - v.t >= STALE) return;
-      n++;
-      if (typeof v.uid === 'string') uids.add(v.uid); else anon++;
+      entries.push({ key: c.key, d: typeof v.d === 'string' ? v.d : '', uid: typeof v.uid === 'string' ? v.uid : '' });
     });
-    cb(n, uids, anon);
+    const { total, uids, anon } = countOnline(entries);
+    cb(total, uids, anon);
   }, () => cb(null, new Set(), 0));
 }
 

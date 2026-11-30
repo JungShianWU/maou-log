@@ -9,6 +9,7 @@
         ".validate": "$conn.length <= 32 && newData.hasChildren(['t']) && newData.child('t').isNumber() && newData.child('t').val() <= now && newData.child('t').val() > now - 60000",
         "t": { ".validate": true },
         "uid": { ".validate": "auth != null && newData.val() == auth.uid" },
+        "d": { ".validate": "newData.isString() && newData.val().matches(/^[A-Za-z0-9]{20}$/)" },
         "$other": { ".validate": false }
       }
     }

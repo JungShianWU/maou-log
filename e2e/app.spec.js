@@ -331,6 +331,15 @@ test('同時在線人數包含沒登入的觀戰者', async ({ page, browser }) 
   await expect(page.locator('#online')).toHaveText('🟢 在線 1');
 });
 
+test('同一台裝置開多個視窗只算一人', async ({ page, context }) => {
+  await open(page);
+  await expect(page.locator('#online')).toHaveText('🟢 在線 1');
+  const second = await context.newPage(); // 同一個瀏覽器（同一台裝置）的另一個視窗
+  await open(second);
+  await expect(second.locator('#online')).toHaveText('🟢 在線 1');
+  await expect(page.locator('#online')).toHaveText('🟢 在線 1');
+});
+
 test('電腦版掌機：按鍵可以換頁、換魔王、開關分享', async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem('maou-log:skin', 'wide')); // 預設是無外殼，這裡測掌機
   await open(page);

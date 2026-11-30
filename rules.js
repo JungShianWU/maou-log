@@ -24,6 +24,29 @@ export function maskEmail(email) {
   return `${keep}***@${Array.from(domain)[0]}***${tail}`;
 }
 
+// 在線人數：以「人」計算，不看 IP（同一個 IP 的不同電腦是不同人）
+// 同一台裝置（同一個瀏覽器）不論登入哪個帳號、開幾個視窗都算一人；同一個帳號在多台裝置也算一人
+// entries: [{ key: 連線代號, d: 裝置代號, uid }]；舊版網頁沒帶裝置代號，就以連線代號各算一人
+export function countOnline(entries) {
+  const parent = new Map();
+  const find = (x) => { while (parent.get(x) !== x) x = parent.get(x); return x; };
+  const add = (x) => { if (!parent.has(x)) parent.set(x, x); return find(x); };
+  const uids = new Set();
+  for (const e of entries) {
+    const dev = add(`d:${e.d || e.key}`);
+    if (!e.uid) continue;
+    uids.add(e.uid);
+    parent.set(add(`u:${e.uid}`), dev); // 裝置與帳號連成同一人
+  }
+  const people = new Map(); // 代表 → 是否有登入
+  for (const x of parent.keys()) {
+    const root = find(x);
+    people.set(root, people.get(root) || x.startsWith('u:'));
+  }
+  const anon = [...people.values()].filter((loggedIn) => !loggedIn).length;
+  return { total: people.size, uids, anon };
+}
+
 // 魔王（觀察對象）：用等級與名稱區分，例如 Lv.30 魔王、Lv.50 魔王
 export function bossLabel(boss) {
   return boss ? `Lv.${boss.level} ${boss.name}` : '魔王';

@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  evaluateSchedule, evaluateDay, summarize, leavesWorkMinutes, leavesOverlap, taipeiMs, dateKey, minutesOf, addDays, dayType, leaveDays, renderTemplate, faultText, leaveSpanText, bossLabel, DEFAULT_TEMPLATES, maskEmail, fmtDurationShort, observedSince, parseHHMM as t, inOpenHours, siteOpenAt, siteOpenNowAt, hoursText, DEFAULT_HOURS,
+  evaluateSchedule, evaluateDay, summarize, leavesWorkMinutes, leavesOverlap, taipeiMs, dateKey, minutesOf, addDays, dayType, leaveDays, renderTemplate, faultText, leaveSpanText, bossLabel, DEFAULT_TEMPLATES, maskEmail, fmtDurationShort, observedSince, parseHHMM as t, inOpenHours, siteOpenAt, siteOpenNowAt, hoursText, DEFAULT_HOURS, countOnline,
 } from './rules.js';
 
 const at = (date, hhmm) => taipeiMs(date, hhmm);
@@ -359,4 +359,21 @@ test('定時開放的預設時段：資料庫規則與 rules.js 一致', async (
   const src = readFileSync(new URL('./firestore.rules', import.meta.url), 'utf8');
   assert.equal(Number(src.match(/function defaultFrom\(\) \{ return (\d+); \}/)[1]), DEFAULT_HOURS.openFrom);
   assert.equal(Number(src.match(/function defaultTo\(\) \{ return (\d+); \}/)[1]), DEFAULT_HOURS.openTo);
+});
+
+test('在線人數：同一台裝置只算一人（不論帳號、視窗數）；同一個帳號在多台裝置也算一人；不看 IP', () => {
+  const r = countOnline([
+    { key: 'p1', d: 'devA', uid: 'u1' },
+    { key: 'p2', d: 'devA', uid: 'u1' }, // 同一台的另一個視窗
+    { key: 'p3', d: 'devB', uid: 'u1' }, // 同一個帳號在手機上
+    { key: 'p4', d: 'devC', uid: 'u2' }, // 另一台電腦、另一個帳號（即使同一個 IP）→ 另一人
+    { key: 'p5', d: 'devC', uid: 'u3' }, // 同一台電腦換帳號 → 仍是同一人
+    { key: 'p6', d: 'devD' },            // 沒登入的觀戰者
+    { key: 'p7', d: 'devD' },            // 同一位觀戰者的另一個視窗
+    { key: 'p8', d: 'devA' },            // devA 上沒登入的視窗 → 跟 u1 同一人
+    { key: 'p9' },                       // 舊版網頁沒有帶裝置：每筆各算一人
+  ]);
+  assert.equal(r.total, 4); // devA/devB/u1、devC/u2/u3、devD、p9
+  assert.deepEqual([...r.uids].sort(), ['u1', 'u2', 'u3']);
+  assert.equal(r.anon, 2); // devD、p9：沒有任何登入帳號的人
 });
