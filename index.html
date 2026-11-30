@@ -1814,13 +1814,15 @@ function adventurerList() {
     ${gmView ? anonVisits() : ''}`;
 }
 
-// 未登入的觀戰者（每台裝置最後一次），只有 GM 看得到；在線的排前面
+// 未登入的觀戰者（每台裝置最後一次），只有 GM 看得到；只列最近 24 小時來過的（最多 20 台），在線的排前面
+const ANON_RECENT = 24 * 3600_000;
 function anonVisits() {
-  const list = ui.visits.anon.slice(0, 20).map((v) => ({ ...v, online: ui.anonDevices.has(v.id) }))
+  const list = ui.visits.anon.filter((v) => ui.anonDevices.has(v.id) || Date.now() - v.at < ANON_RECENT).slice(0, 20)
+    .map((v) => ({ ...v, online: ui.anonDevices.has(v.id) }))
     .sort((x, y) => y.online - x.online); // 穩定排序：同組維持新的在前
-  return `<div class="small muted" style="margin:12px 0 6px">未登入的觀戰者・最近 ${list.length} 台裝置（只有 GM 看得到；IP 已轉成代號）</div>
+  return `<div class="small muted" style="margin:12px 0 6px">未登入的觀戰者・最近 24 小時 ${list.length} 台裝置（只有 GM 看得到；IP 已轉成代號）</div>
     ${list.length ? `<ul class="list">${list.map((v) => `<li data-anon="${esc(v.id)}"><span class="dot" style="background:${v.online ? 'var(--green)' : 'var(--slate)'}"></span>${ipChip(v.ip)}
-      <span class="spacer"></span><span class="small adv-meta ${v.online ? '' : 'muted'}">${v.online ? '在線' : `最後 ${fmtWhen(v.at)}`}</span></li>`).join('')}</ul>` : '<div class="muted small">還沒有紀錄</div>'}`;
+      <span class="spacer"></span><span class="small adv-meta ${v.online ? '' : 'muted'}">${v.online ? '在線' : `最後 ${fmtWhen(v.at)}`}</span></li>`).join('')}</ul>` : '<div class="muted small">最近 24 小時沒有未登入的觀戰者</div>'}`;
 }
 
 // ---------- 外觀（電腦版的機種）----------

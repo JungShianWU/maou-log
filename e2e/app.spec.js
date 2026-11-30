@@ -1104,6 +1104,23 @@ test('冒險者清單：GM 看得到哪台未登入的裝置現在在線，離�
   await expect(row).toContainText(/最後 /); // 斷線後即時更新
 });
 
+test('冒險者清單：未登入的觀戰者只列最近 24 小時來過的裝置', async ({ page, request }) => {
+  const visit = async (id, at, ip) => {
+    const res = await request.patch(`${DOCS}/visits/${id}`, { headers: OWNER, data: { fields: { uid: { stringValue: '' }, ip: { stringValue: ip }, at: { timestampValue: at.toISOString() } } } });
+    expect(res.ok()).toBeTruthy();
+  };
+  await visit('AAAAAAAAAAAAAAAAAAAA', new Date(NOW.getTime() - 2 * 3600_000), 'aaaa'); // 2 小時前
+  await visit('BBBBBBBBBBBBBBBBBBBB', new Date(NOW.getTime() - 25 * 3600_000), 'bbbb'); // 25 小時前
+
+  await open(page);
+  await login(page, GM);
+  await tab(page, 'settings');
+  const adv = page.locator('#view-settings');
+  await expect(adv.locator('[data-anon="AAAAAAAAAAAAAAAAAAAA"]')).toBeVisible();
+  await expect(adv.locator('[data-anon="BBBBBBBBBBBBBBBBBBBB"]')).toHaveCount(0);
+  await expect(adv).toContainText('最近 24 小時');
+});
+
 test('造訪紀錄：冒險者登出後，GM 仍看得到他的最後上線時間', async ({ page, browser }) => {
   const ctx = await browser.newContext();
   const adv = await ctx.newPage();
