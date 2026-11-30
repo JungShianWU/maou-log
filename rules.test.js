@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  evaluateSchedule, evaluateDay, summarize, leavesWorkMinutes, leavesOverlap, taipeiMs, dateKey, minutesOf, addDays, dayType, leaveDays, renderTemplate, faultText, leaveSpanText, bossLabel, DEFAULT_TEMPLATES, maskEmail, fmtDurationShort, observedSince, parseHHMM as t, inOpenHours, siteOpenAt, siteOpenNowAt, hoursText, DEFAULT_HOURS, countOnline,
+  evaluateSchedule, evaluateDay, summarize, leavesWorkMinutes, leavesOverlap, taipeiMs, dateKey, minutesOf, addDays, dayType, leaveDays, renderTemplate, faultText, leaveSpanText, bossLabel, DEFAULT_TEMPLATES, maskEmail, fmtDurationShort, observedSince, parseHHMM as t, inOpenHours, siteOpenAt, siteOpenNowAt, hoursText, DEFAULT_HOURS, countOnline, deviceLabel,
 } from './rules.js';
 
 const at = (date, hhmm) => taipeiMs(date, hhmm);
@@ -377,4 +377,25 @@ test('在線人數：同一台裝置只算一人（不論帳號、視窗數）�
   assert.deepEqual([...r.uids].sort(), ['u1', 'u2', 'u3']);
   assert.equal(r.anon, 2); // devD、p9：沒有任何登入帳號的人
   assert.deepEqual([...r.anonDevices], ['devD']); // 未登入且在線的裝置（舊版紀錄沒有裝置代號，不列入）
+});
+
+test('裝置類型：把 User-Agent 轉成「系統・瀏覽器」短標籤', () => {
+  const cases = [
+    ['Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 Mobile/15E148 Safari/604.1', 'iPhone・Safari'],
+    ['Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 Safari Line/14.9.0', 'iPhone・LINE'],
+    ['Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) CriOS/126.0 Mobile/15E148 Safari/604.1', 'iPhone・Chrome'],
+    ['Mozilla/5.0 (Linux; Android 14; SM-S918B) AppleWebKit/537.36 (KHTML, like Gecko) SamsungBrowser/25.0 Chrome/121.0 Mobile Safari/537.36', 'Android・Samsung'],
+    ['Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Mobile Safari/537.36', 'Android・Chrome'],
+    ['Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Safari/537.36 Edg/126.0', 'Windows・Edge'],
+    ['Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:128.0) Gecko/20100101 Firefox/128.0', 'Windows・Firefox'],
+    ['Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Safari/537.36', 'Mac・Chrome'],
+    ['Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 Safari/605.1.15', 'Mac・Safari'],
+    ['Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148', 'iPhone・App'], // App 內建瀏覽器
+    ['', ''],
+  ];
+  for (const [ua, label] of cases) assert.equal(deviceLabel(ua), label, ua);
+  // iPadOS 預設偽裝成 Mac，用觸控判斷
+  assert.equal(deviceLabel(cases[8][0], { touch: true }), 'iPad・Safari');
+  // 格式與資料庫規則一致：英文短字＋「・」
+  for (const [ua] of cases) assert.match(deviceLabel(ua), /^([A-Za-z]{1,10}・[A-Za-z]{1,10})?$/);
 });

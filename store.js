@@ -24,7 +24,7 @@ import {
   getDatabase, ref, push, set, remove, onValue, onDisconnect, serverTimestamp, connectDatabaseEmulator,
 } from 'https://www.gstatic.com/firebasejs/13.4.0/firebase-database.js';
 import { firebaseConfig, EDITOR_UIDS } from './firebase-config.js';
-import { DEFAULT_TEMPLATES, STATUSES, LEAVE_KINDS, maskEmail, DEFAULT_HOURS, siteOpenNowAt, countOnline } from './rules.js';
+import { DEFAULT_TEMPLATES, STATUSES, LEAVE_KINDS, maskEmail, DEFAULT_HOURS, siteOpenNowAt, countOnline, deviceLabel } from './rules.js';
 
 // 測試用：本機網址加上 ?emulator 時改連 Firebase 模擬器（npm run test:e2e）
 const EMULATOR = ['localhost', '127.0.0.1'].includes(location.hostname) && new URLSearchParams(location.search).has('emulator');
@@ -611,7 +611,7 @@ let refreshPresence = () => {};
 
 // ---------- 造訪紀錄（只有 GM 看得到）----------
 // 只留最後一次：登入的人每個帳號一筆（u_<uid>，登出後也還在），未登入的每台裝置一筆
-// 內容：{ uid（未登入為空字串）, ip（4 碼雜湊代號）, at（伺服器時間）}
+// 內容：{ uid（未登入為空字串）, ip（4 碼雜湊代號）, dev（裝置類型短標籤，例 iPhone・LINE）, at（伺服器時間）}
 // IP 由第三方服務 ipify 查詢，在瀏覽器裡就轉成代號；完整 IP 不會寫進資料庫。
 // 代號只取雜湊的前 4 碼：同一個 IP 永遠是同一個代號；每個代號對應約 6.5 萬個 IP，無法直接還原成某一個 IP
 // （但拿已知 IP 比對是否同一來源很容易，所以只給 GM 看）
@@ -655,12 +655,14 @@ async function recordVisit() {
   if (lastVisit.uid === uid && Date.now() - lastVisit.t < VISIT_EVERY) return;
   lastVisit = { uid, t: Date.now() };
   const ip = await ipCode();
-  await setDoc(doc(db, 'visits', uid ? `u_${uid}` : deviceId()), { uid, ip, at: fsServerTime() }).catch(() => {});
+  const dev = deviceLabel(navigator.userAgent, { touch: navigator.maxTouchPoints > 1 });
+  await setDoc(doc(db, 'visits', uid ? `u_${uid}` : deviceId()), { uid, ip, dev, at: fsServerTime() })
+    .catch(() => { lastVisit.t = 0; }); // 寫入失敗（離線、規則尚未更新）：下次心跳再試，不等 30 分鐘
 }
 
 // GM 用：uids 每個帳號的最後一次（直接讀 u_<uid>，不會被大量未登入紀錄擠掉）＋最近的未登入紀錄（新的在前）
 export async function loadVisits(uids = []) {
-  const row = (d) => ({ id: d.id, uid: d.data().uid || '', ip: d.data().ip || '', at: d.data().at?.toMillis?.() || 0 });
+  const row = (d) => ({ id: d.id, uid: d.data().uid || '', ip: d.data().ip || '', dev: d.data().dev || '', at: d.data().at?.toMillis?.() || 0 });
   const [snap, mine] = await Promise.all([
     getDocs(query(collection(db, 'visits'), orderBy('at', 'desc'), limit(200))),
     Promise.all(uids.map((uid) => getDoc(doc(db, 'visits', `u_${uid}`)))),

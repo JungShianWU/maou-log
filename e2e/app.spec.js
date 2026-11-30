@@ -1086,8 +1086,10 @@ test('冒險者清單：GM 看得到最後上線時間與 IP 代號（含未登�
   await viewerCtx.close();
 });
 
-test('冒險者清單：GM 看得到哪台未登入的裝置現在在線，離開後改顯示最後時間', async ({ page, browser }) => {
-  const viewerCtx = await browser.newContext();
+test('冒險者清單：GM 看得到哪台未登入的裝置現在在線、裝置類型，離開後改顯示最後時間', async ({ page, browser }) => {
+  const viewerCtx = await browser.newContext({ // 從 LINE 點連結進來的 iPhone
+    userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 Safari Line/14.9.0',
+  });
   const viewer = await viewerCtx.newPage();
   await open(viewer);
   await expect.poll(async () => (await viewer.locator('#online').textContent()) || '').toMatch(/\d/);
@@ -1099,6 +1101,8 @@ test('冒險者清單：GM 看得到哪台未登入的裝置現在在線，離�
   await tab(page, 'settings');
   const row = page.locator(`[data-anon="${device}"]`);
   await expect(row).toContainText('在線');
+  await expect(row).toContainText('iPhone・LINE');
+  await expect(row).not.toContainText('Mozilla'); // 不顯示完整 User-Agent
   await expect(row).not.toContainText('最後');
   await viewerCtx.close();
   await expect(row).toContainText(/最後 /); // 斷線後即時更新

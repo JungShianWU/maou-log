@@ -270,6 +270,13 @@ test('造訪紀錄：未登入寫自己的裝置、登入寫自己的帳號（�
   await assertFails(setDoc(doc(other(), 'visits/u_' + EDITOR), v({ uid: EDITOR })));
   await assertFails(setDoc(doc(guest(), 'visits/' + id), v({ at: 1 }))); // 時間由伺服器決定
   await assertFails(setDoc(doc(guest(), 'visits/' + id), v({ extra: 1 })));
+  // 裝置類型：只收「系統・瀏覽器」的英文短標籤，不收完整 User-Agent
+  await assertSucceeds(setDoc(doc(guest(), 'visits/' + id), v({ dev: 'iPhone・LINE' })));
+  await assertSucceeds(setDoc(doc(guest(), 'visits/' + id), v({ dev: '' })));
+  await assertFails(setDoc(doc(guest(), 'visits/' + id), v({ dev: 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X)' })));
+  await assertFails(setDoc(doc(guest(), 'visits/' + id), v({ dev: 1 })));
+  await assertSucceeds(setDoc(doc(other(), 'visits/u_' + OTHER), v({ uid: OTHER, dev: 'Windows・Chrome' }))); // 登入的帳號也記裝置類型
+  await assertFails(setDoc(doc(other(), 'visits/u_' + OTHER), v({ uid: OTHER, dev: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)' })));
   await assertFails(setDoc(doc(guest(), 'visits/short'), v()));
   await assertFails(getDoc(doc(guest(), 'visits/' + id)));
   await assertFails(getDoc(doc(other(), 'visits/' + id)));

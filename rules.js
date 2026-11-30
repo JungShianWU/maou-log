@@ -51,6 +51,17 @@ export function countOnline(entries) {
   return { total: people.size, uids, anon, anonDevices };
 }
 
+// 造訪紀錄的裝置類型：在瀏覽器裡把 User-Agent 轉成「系統・瀏覽器」短標籤（例 iPhone・LINE），資料庫不存完整 User-Agent
+// touch：有觸控螢幕（iPadOS 預設偽裝成 Mac，靠這個認出 iPad）；認得系統但認不出瀏覽器的（App 內建瀏覽器）標成 App，系統也認不出來的回傳空字串
+export function deviceLabel(ua = '', { touch = false } = {}) {
+  const pick = (rules) => rules.find(([re]) => re.test(ua))?.[1] || '';
+  const os = pick([[/iPhone|iPod/, 'iPhone'], [/iPad/, 'iPad'], [/Android/, 'Android'], [/Windows/, 'Windows'],
+    [/CrOS/, 'ChromeOS'], [/Macintosh/, touch ? 'iPad' : 'Mac'], [/Linux/, 'Linux']]);
+  const browser = pick([[/ Line\//, 'LINE'], [/FBAN|FBAV/, 'Facebook'], [/Instagram/, 'Instagram'], [/Edg(e|A|iOS)?\//, 'Edge'],
+    [/OPR\/|Opera/, 'Opera'], [/SamsungBrowser/, 'Samsung'], [/Firefox\/|FxiOS/, 'Firefox'], [/Chrome\/|CriOS/, 'Chrome'], [/Safari\//, 'Safari']]);
+  return os ? `${os}・${browser || 'App'}` : '';
+}
+
 // 魔王（觀察對象）：用等級與名稱區分，例如 Lv.30 魔王、Lv.50 魔王
 export function bossLabel(boss) {
   return boss ? `Lv.${boss.level} ${boss.name}` : '魔王';

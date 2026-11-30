@@ -79,6 +79,7 @@
   .fold[open] > summary h2::before { content: '▼ '; content: '▼ ' / ''; }
   .adv-name { min-width: 0; overflow-wrap: anywhere; }
   .adv-meta { display: inline-flex; gap: 6px; align-items: center; white-space: nowrap; }
+  .list .dev { margin: 0 4px; white-space: nowrap; } /* 造訪紀錄的裝置類型（例 iPhone・LINE） */
   #sprite { display: inline-block; width: 30px; height: 30px; margin-right: 10px; vertical-align: -5px; animation: bob 1.2s steps(2) infinite; }
   #sprite svg { width: 100%; height: 100%; display: block; shape-rendering: crispEdges; }
   .lv { font-family: 'Cubic11', ui-monospace, monospace; font-size: 13px; color: var(--cyan); border: 2px solid var(--cyan); padding: 0 5px; margin-left: 8px; vertical-align: 4px; }
@@ -1799,6 +1800,7 @@ function fmtWhen(ms) {
   return `${day} ${R.fmtMin(R.minutesOf(ms))}`;
 }
 const ipChip = (ip) => `<span class="var-chip" title="IP 代號：由 IP 雜湊而來，只用來辨識是否同一來源">#${ip || '----'}</span>`;
+const devTag = (dev) => (dev ? `<span class="small muted dev">${esc(dev)}</span>` : ''); // 裝置類型（例 iPhone・LINE）
 
 function adventurerList() {
   const gmView = ui.isEditor && ui.visits;
@@ -1807,7 +1809,7 @@ function adventurerList() {
     .sort((x, y) => (y.online - x.online) || (y.gm - x.gm) || String(x.masked).localeCompare(String(y.masked)));
   const rows = list.map((a) => `<li data-adv="${esc(a.uid)}"><span class="dot" style="background:${a.online ? 'var(--green)' : 'var(--slate)'}"></span>
     <span class="adv-name">${esc(a.masked)}${a.gm ? ' <span class="role gm" style="margin-left:4px">GM</span>' : ''}${a.uid === ui.user?.uid ? ' <span class="muted small">（你）</span>' : ''}</span>
-    <span class="spacer"></span><span class="adv-meta">${a.last ? ipChip(a.last.ip) : ''}<span class="small ${a.online ? '' : 'muted'}">${a.online ? '在線' : a.last ? `最後 ${fmtWhen(a.last.at)}` : '離線'}</span></span></li>`).join('');
+    <span class="spacer"></span><span class="adv-meta">${a.last ? devTag(a.last.dev) + ipChip(a.last.ip) : ''}<span class="small ${a.online ? '' : 'muted'}">${a.online ? '在線' : a.last ? `最後 ${fmtWhen(a.last.at)}` : '離線'}</span></span></li>`).join('');
   const online = list.filter((a) => a.online).length;
   return `<div class="small muted" style="margin-bottom:6px">${list.length} 位冒險者，${online} 位在線${ui.anonOnline ? `；另有 ${ui.anonOnline} 位未登入的觀戰者` : ''}</div>
     ${rows ? `<ul class="list">${rows}</ul>` : '<div class="muted small">還沒有冒險者註冊</div>'}
@@ -1821,7 +1823,7 @@ function anonVisits() {
     .map((v) => ({ ...v, online: ui.anonDevices.has(v.id) }))
     .sort((x, y) => y.online - x.online); // 穩定排序：同組維持新的在前
   return `<div class="small muted" style="margin:12px 0 6px">未登入的觀戰者・最近 24 小時 ${list.length} 台裝置（只有 GM 看得到；IP 已轉成代號）</div>
-    ${list.length ? `<ul class="list">${list.map((v) => `<li data-anon="${esc(v.id)}"><span class="dot" style="background:${v.online ? 'var(--green)' : 'var(--slate)'}"></span>${ipChip(v.ip)}
+    ${list.length ? `<ul class="list">${list.map((v) => `<li data-anon="${esc(v.id)}"><span class="dot" style="background:${v.online ? 'var(--green)' : 'var(--slate)'}"></span>${ipChip(v.ip)}${devTag(v.dev)}
       <span class="spacer"></span><span class="small adv-meta ${v.online ? '' : 'muted'}">${v.online ? '在線' : `最後 ${fmtWhen(v.at)}`}</span></li>`).join('')}</ul>` : '<div class="muted small">最近 24 小時沒有未登入的觀戰者</div>'}`;
 }
 

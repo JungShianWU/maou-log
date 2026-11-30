@@ -138,15 +138,18 @@ service cloud.firestore {
 
     // 造訪紀錄（只留最後一次）：登入的人每個帳號一筆（u_<uid>），未登入的每台裝置一筆；只有 GM 能看
     // IP 在瀏覽器裡就轉成 4 碼雜湊代號，資料庫不存完整 IP（格式也只接受代號）
+    // dev：裝置類型短標籤（例 iPhone・LINE），不存完整 User-Agent（格式只接受英文短字＋「・」）
     match /visits/{device} {
       allow read: if isEditor();
       allow delete: if false;
-      allow create, update: if request.resource.data.keys().hasOnly(['uid', 'ip', 'at'])
+      allow create, update: if request.resource.data.keys().hasOnly(['uid', 'ip', 'at', 'dev'])
         && request.resource.data.uid is string
         && ((request.resource.data.uid == '' && device.matches('^[A-Za-z0-9]{20}$'))
           || (request.auth != null && request.resource.data.uid == request.auth.uid && device == 'u_' + request.auth.uid))
         && request.resource.data.ip is string && request.resource.data.ip.matches('^([0-9a-f]{4})?$')
-        && request.resource.data.at == request.time;
+        && request.resource.data.at == request.time
+        && request.resource.data.get('dev', '') is string
+        && request.resource.data.get('dev', '').matches('^([A-Za-z]{1,10}・[A-Za-z]{1,10})?$');
     }
 
     // 公開看板：任何人都能看（不用登入）；設定（範本、休戰日）只有 GM 能改；
