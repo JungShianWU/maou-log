@@ -27,11 +27,13 @@ export function maskEmail(email) {
 // 在線人數：以「人」計算，不看 IP（同一個 IP 的不同電腦是不同人）
 // 同一台裝置（同一個瀏覽器）不論登入哪個帳號、開幾個視窗都算一人；同一個帳號在多台裝置也算一人
 // entries: [{ key: 連線代號, d: 裝置代號, uid }]；舊版網頁沒帶裝置代號，就以連線代號各算一人
+// 回傳 { total: 人數, uids: 在線的帳號, anon: 未登入的人數, anonDevices: 未登入且在線的裝置代號 }
 export function countOnline(entries) {
   const parent = new Map();
   const find = (x) => { while (parent.get(x) !== x) x = parent.get(x); return x; };
   const add = (x) => { if (!parent.has(x)) parent.set(x, x); return find(x); };
   const uids = new Set();
+  const devices = new Set(entries.filter((e) => e.d).map((e) => `d:${e.d}`)); // 有帶裝置代號的（舊版紀錄沒有）
   for (const e of entries) {
     const dev = add(`d:${e.d || e.key}`);
     if (!e.uid) continue;
@@ -44,7 +46,9 @@ export function countOnline(entries) {
     people.set(root, people.get(root) || x.startsWith('u:'));
   }
   const anon = [...people.values()].filter((loggedIn) => !loggedIn).length;
-  return { total: people.size, uids, anon };
+  // 未登入且在線的裝置代號：冒險者清單用來標示哪台未登入的裝置現在在線
+  const anonDevices = new Set([...devices].filter((x) => !people.get(find(x))).map((x) => x.slice(2)));
+  return { total: people.size, uids, anon, anonDevices };
 }
 
 // 魔王（觀察對象）：用等級與名稱區分，例如 Lv.30 魔王、Lv.50 魔王

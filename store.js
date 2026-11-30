@@ -671,7 +671,7 @@ export async function loadVisits(uids = []) {
   };
 }
 
-// cb(在線人數, 在線的冒險者 uid 集合, 未登入的人數)
+// cb(在線人數, 在線的冒險者 uid 集合, 未登入的人數, 未登入且在線的裝置代號集合)
 export function watchOnline(cb) {
   let mine = null;
   let connected = false;
@@ -707,9 +707,9 @@ export function watchOnline(cb) {
       if (typeof v.t !== 'number' || now - v.t >= STALE) return;
       entries.push({ key: c.key, d: typeof v.d === 'string' ? v.d : '', uid: typeof v.uid === 'string' ? v.uid : '' });
     });
-    const { total, uids, anon } = countOnline(entries);
-    cb(total, uids, anon);
-  }, () => cb(null, new Set(), 0));
+    const { total, uids, anon, anonDevices } = countOnline(entries);
+    cb(total, uids, anon, anonDevices);
+  }, () => cb(null, new Set(), 0, new Set()));
 }
 
 // 台灣政府行事曆（含補假、補班），來源：政府資料開放平台整理版 ruyut/TaiwanCalendar

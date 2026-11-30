@@ -1086,6 +1086,24 @@ test('冒險者清單：GM 看得到最後上線時間與 IP 代號（含未登�
   await viewerCtx.close();
 });
 
+test('冒險者清單：GM 看得到哪台未登入的裝置現在在線，離開後改顯示最後時間', async ({ page, browser }) => {
+  const viewerCtx = await browser.newContext();
+  const viewer = await viewerCtx.newPage();
+  await open(viewer);
+  await expect.poll(async () => (await viewer.locator('#online').textContent()) || '').toMatch(/\d/);
+  await viewer.waitForTimeout(1500); // 等造訪紀錄寫入
+  const device = await viewer.evaluate(() => localStorage.getItem('maou-log:device'));
+
+  await open(page);
+  await login(page, GM);
+  await tab(page, 'settings');
+  const row = page.locator(`[data-anon="${device}"]`);
+  await expect(row).toContainText('在線');
+  await expect(row).not.toContainText('最後');
+  await viewerCtx.close();
+  await expect(row).toContainText(/最後 /); // 斷線後即時更新
+});
+
 test('造訪紀錄：冒險者登出後，GM 仍看得到他的最後上線時間', async ({ page, browser }) => {
   const ctx = await browser.newContext();
   const adv = await ctx.newPage();

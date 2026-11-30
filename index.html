@@ -514,6 +514,7 @@ const ui = {
   onlineUids: new Set(), // 在線的冒險者（已登入）
   showHidden: false,   // GM 專用：顯示已隱藏（刪除）的紀錄；預設不顯示，重新整理就關掉
   anonOnline: 0,       // 在線但沒登入的人數
+  anonDevices: new Set(), // 在線但沒登入的裝置代號（GM 的未登入觀戰者清單用來標示在線）
   bossId: bossFromHash() || storage.get('maou-log:boss') || null,
   customAt: null,
   calendar: {},
@@ -1813,12 +1814,13 @@ function adventurerList() {
     ${gmView ? anonVisits() : ''}`;
 }
 
-// 未登入的觀戰者（每台裝置最後一次），只有 GM 看得到
+// 未登入的觀戰者（每台裝置最後一次），只有 GM 看得到；在線的排前面
 function anonVisits() {
-  const list = ui.visits.anon.slice(0, 20);
+  const list = ui.visits.anon.slice(0, 20).map((v) => ({ ...v, online: ui.anonDevices.has(v.id) }))
+    .sort((x, y) => y.online - x.online); // 穩定排序：同組維持新的在前
   return `<div class="small muted" style="margin:12px 0 6px">未登入的觀戰者・最近 ${list.length} 台裝置（只有 GM 看得到；IP 已轉成代號）</div>
-    ${list.length ? `<ul class="list">${list.map((v) => `<li><span class="dot" style="background:var(--slate)"></span>${ipChip(v.ip)}
-      <span class="spacer"></span><span class="small muted adv-meta">最後 ${fmtWhen(v.at)}</span></li>`).join('')}</ul>` : '<div class="muted small">還沒有紀錄</div>'}`;
+    ${list.length ? `<ul class="list">${list.map((v) => `<li data-anon="${esc(v.id)}"><span class="dot" style="background:${v.online ? 'var(--green)' : 'var(--slate)'}"></span>${ipChip(v.ip)}
+      <span class="spacer"></span><span class="small adv-meta ${v.online ? '' : 'muted'}">${v.online ? '在線' : `最後 ${fmtWhen(v.at)}`}</span></li>`).join('')}</ul>` : '<div class="muted small">還沒有紀錄</div>'}`;
 }
 
 // ---------- 外觀（電腦版的機種）----------
@@ -1919,10 +1921,11 @@ account.onUser((user, isEditor) => {
   render();
   maybeStartTutorial();
 });
-watchOnline((n, uids, anon) => {
+watchOnline((n, uids, anon, anonDevices) => {
   ui.online = n;
   ui.onlineUids = uids;
   ui.anonOnline = anon;
+  ui.anonDevices = anonDevices;
   const el = $('#online');
   if (el && n != null) el.textContent = `🟢 在線 ${n}`;
   if (!el || n == null || ui.tab === 'settings') { if (!typing()) render(); } // 冒險者清單的在線狀態、讀取失敗時都要重繪

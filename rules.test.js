@@ -376,4 +376,5 @@ test('在線人數：同一台裝置只算一人（不論帳號、視窗數）�
   assert.equal(r.total, 4); // devA/devB/u1、devC/u2/u3、devD、p9
   assert.deepEqual([...r.uids].sort(), ['u1', 'u2', 'u3']);
   assert.equal(r.anon, 2); // devD、p9：沒有任何登入帳號的人
+  assert.deepEqual([...r.anonDevices], ['devD']); // 未登入且在線的裝置（舊版紀錄沒有裝置代號，不列入）
 });
