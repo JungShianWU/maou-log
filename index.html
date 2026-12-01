@@ -290,6 +290,14 @@
 
   .toast { position: absolute; z-index: 30; white-space: nowrap; left: 50%; bottom: calc(80px + env(safe-area-inset-bottom)); transform: translateX(-50%); background: var(--night); color: var(--gold); border: 3px solid var(--gold); box-shadow: 4px 4px 0 #000; padding: 8px 16px; font-size: 14px; z-index: 50; opacity: 0; pointer-events: none; }
   .toast.show { opacity: 1; }
+  /* 即時提醒：有人新增狀態或傳聞時從上方跳出，點一下切到那隻魔王 */
+  .alert-pop { position: absolute; z-index: 45; left: 50%; top: calc(12px + env(safe-area-inset-top)); transform: translateX(-50%); width: min(92%, 460px);
+    display: flex; align-items: flex-start; gap: 8px; background: var(--night); color: var(--text); border: 3px solid var(--gold); box-shadow: 4px 4px 0 #000; padding: 10px 12px; }
+  .alert-pop[hidden] { display: none; }
+  .alert-pop .alert-body { flex: 1; min-width: 0; background: none; border: 0; padding: 0; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+  .alert-pop .alert-title { color: var(--gold); font-size: 14px; margin-bottom: 4px; }
+  .alert-pop .alert-line { font-size: 14px; overflow-wrap: anywhere; }
+  .alert-pop .alert-close { background: none; border: 0; color: var(--mist); font-size: 16px; cursor: pointer; padding: 0 2px; }
   .var-chip { font-size: 12px; background: var(--night); border: 1px solid var(--slate); padding: 1px 5px; margin: 2px; display: inline-block; color: var(--cyan); }
   @media (max-width: 480px) {
     header.top { flex-wrap: wrap; row-gap: 4px; }
@@ -446,6 +454,10 @@
 <div class="backdrop" id="backdrop" hidden></div>
 <dialog class="sheet" id="sheet"><div class="sheet-in" id="sheet-in"></div></dialog>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
+<div class="alert-pop" id="alert-pop" hidden role="status" aria-live="polite">
+  <button class="alert-body" id="alert-body"></button>
+  <button class="alert-close" id="alert-close" aria-label="關閉提醒">✕</button>
+</div>
 <div class="tutorial" id="tutorial" hidden role="dialog" aria-label="新手教學">
   <div class="tut-spot" id="tut-spot"></div>
   <div class="tut-box" id="tut-box">
@@ -758,6 +770,79 @@ function openSheet(html, bind) {
 }
 function closeSheet() { sheet.close(); }
 sheet.addEventListener('close', () => { $('#backdrop').hidden = true; });
+
+// ---------- 即時提醒 ----------
+// 有人新增狀態或傳聞時：網頁裡從上方跳出提醒；分頁在背景時另外用系統通知（要先允許）
+const alertsOn = () => storage.get('maou-log:alerts') !== '0'; // 預設開啟
+const canNotify = () => typeof Notification !== 'undefined';
+function toggleAlerts() {
+  storage.set('maou-log:alerts', alertsOn() ? '0' : '1');
+  if (!alertsOn()) hideAlert();
+  toast(alertsOn() ? '🔔 已開啟即時提醒' : '🔕 已關閉即時提醒');
+  renderSettings();
+}
+// 系統通知的說明：瀏覽器支不支援、允許了沒
+function notifyHint() {
+  if (!canNotify()) return '<div class="small muted" style="margin-top:8px">這個瀏覽器不支援系統通知（例如 iPhone Safari、LINE 內建瀏覽器），只會在網頁裡跳出提醒。</div>';
+  if (Notification.permission === 'granted') return '<div class="small muted" style="margin-top:8px">✅ 已允許系統通知：切到別的分頁或縮小視窗時也會通知。</div>';
+  if (Notification.permission === 'denied') return '<div class="small muted" style="margin-top:8px">瀏覽器已封鎖這個網站的通知，只會在網頁裡跳出提醒；要到瀏覽器的網站設定重新允許。</div>';
+  return `<div class="row wrap-row" style="margin-top:8px"><span class="small muted">切到別的分頁時也想收到？</span><span class="spacer"></span><button class="btn sm" id="allow-notify">🔔 允許系統通知</button></div>`;
+}
+async function allowNotify() {
+  try { await Notification.requestPermission(); } catch { /* 舊瀏覽器不支援 Promise 版本 */ }
+  renderSettings();
+}
+const alertLine = (e) => {
+  const s = R.STATUSES[e.status];
+  const boss = R.bossLabel(DB.bosses.find((b) => b.id === e.boss));
+  return s.rumor ? `${s.emoji} ${boss}・傳聞 ${R.fmtMin(R.minutesOf(e.at))}：${e.note || ''}`
+    : `${s.emoji} ${boss}・${s.label} ${R.fmtMin(R.minutesOf(e.at))}${e.note ? `（${e.note}）` : ''}`;
+};
+const ALERT_SHOW_MS = 8000;
+const alertPop = $('#alert-pop');
+let alertBoss = null;
+function hideAlert() { alertPop.hidden = true; clearTimeout(hideAlert.t); hideAlert.t = null; }
+// 分頁在背景時不倒數，切回來才開始算，才不會沒看到就消失
+function scheduleHide() {
+  if (alertPop.hidden || document.hidden || hideAlert.t) return;
+  hideAlert.t = setTimeout(hideAlert, ALERT_SHOW_MS);
+}
+document.addEventListener('visibilitychange', scheduleHide);
+function goToBoss(id) {
+  hideAlert();
+  if (!id || !visibleBosses().some((b) => b.id === id)) return;
+  if (sheet.open) closeSheet();
+  if (ui.tab !== 'record') goTab('record');
+  selectBoss(id);
+}
+$('#alert-body').onclick = () => goToBoss(alertBoss);
+$('#alert-close').onclick = hideAlert;
+let alertList = []; // 提醒還沒消失前陸續進來的都累加（分頁在背景時切回來才看得到全部）
+function showAlert(added) {
+  const list = alertList = alertPop.hidden ? added : [...alertList, ...added];
+  const lines = list.slice(-3).map(alertLine); // 一次很多筆時只列最新 3 筆
+  alertBoss = list[list.length - 1].boss;
+  $('#alert-body').innerHTML = `<div class="alert-title">📣 ${list.length > 1 ? `${list.length} 則新情報` : '新情報'}</div>`
+    + lines.map((l) => `<div class="alert-line">${esc(l)}</div>`).join('');
+  alertPop.hidden = false;
+  clearTimeout(hideAlert.t); hideAlert.t = null;
+  scheduleHide();
+  if (document.hidden && canNotify() && Notification.permission === 'granted') {
+    try {
+      // 同一個瀏覽器開多個分頁時，tag 相同的通知只會留一則
+      const n = new Notification(added.length > 1 ? `📣 ${added.length} 則新情報` : '📣 新情報', { body: added.slice(-3).map(alertLine).join('\n'), tag: `maou-log:${added[added.length - 1].id}` });
+      const boss = added[added.length - 1].boss; // 點哪則通知就到那則寫的魔王
+      n.onclick = () => { window.focus(); goToBoss(boss); n.close(); };
+    } catch { /* Android Chrome 等只允許從 Service Worker 發通知：網頁裡的提醒照常顯示 */ }
+  }
+}
+store.onEventsAdded((added) => {
+  if (!alertsOn()) return;
+  const now = Date.now();
+  // 只提醒看得到的魔王（已隱藏的魔王、已隱藏的日誌不提醒）
+  const list = added.filter((e) => R.shouldAlert(e, now) && DB.bosses.some((b) => b.id === e.boss && !b.deleted)).sort((x, y) => x.at - y.at);
+  if (list.length) showAlert(list);
+});
 $('#backdrop').addEventListener('click', closeSheet);
 
 // 角色：GM＝編輯名單；冒險者＝已登記在冒險者清單（關閉註冊時才建的帳號只能觀戰）
@@ -1555,6 +1640,13 @@ function renderSettings() {
       <div id="adv-list">${adventurerList()}</div>
       <div class="small muted" style="margin-top:10px">🔒 本站會記錄每個帳號（未登入則每台裝置）最後一次造訪的時間與 IP 代號：IP 由第三方服務 ipify 取得，只存雜湊後的 4 碼代號，不存完整 IP，只有 GM 看得到。</div>
     </div>
+    <div class="card" id="alert-card">
+      <h2>即時提醒</h2>
+      <div class="row"><span class="small">${alertsOn() ? '🔔 開啟：有人記錄新狀態或傳聞時跳出提醒' : '🔕 關閉：不跳出提醒'}</span><span class="spacer"></span>
+        <button class="btn sm" id="toggle-alerts">${alertsOn() ? '關閉提醒' : '開啟提醒'}</button></div>
+      ${alertsOn() ? notifyHint() : ''}
+      <div class="small muted" style="margin-top:8px">只在網站開著時提醒（網頁關掉就收不到）；自己記的、補登 1 小時前的不提醒。設定只存在這台裝置。</div>
+    </div>
     <div class="card">
       <h2>新手教學</h2>
       <div class="row"><span class="small muted">忘記怎麼玩？再看一次冒險指南</span><span class="spacer"></span><button class="btn sm" id="replay-tutorial">📖 新手教學</button></div>
@@ -1573,6 +1665,8 @@ function renderSettings() {
   $$('#skins [data-skin]').forEach((b) => b.onclick = () => setSkin(b.dataset.skin));
   $('#tpl-fold')?.addEventListener('toggle', (e) => { ui.tplOpen = e.target.open; });
   $('#replay-tutorial').onclick = () => startTutorial('viewer');
+  $('#toggle-alerts').onclick = toggleAlerts;
+  $('#allow-notify')?.addEventListener('click', allowNotify);
   $('#login')?.addEventListener('click', openLogin);
   $('#logout')?.addEventListener('click', () => account.logout());
   $('#toggle-view')?.addEventListener('click', toggleViewOnly);

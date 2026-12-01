@@ -1357,3 +1357,48 @@ test('網站關閉時 GM：輸入中也看到提示列；重新整理不會先�
   await expect(page.locator('[data-boss]').first()).toBeVisible();
   expect(await page.evaluate(() => !!window.__closedSeen)).toBe(false);
 });
+
+test('即時提醒：有人記錄新狀態或傳聞，開著網站的觀戰者（含沒登入的）跳出提醒，點一下切到那隻魔王；可以關閉', async ({ page, browser }) => {
+  await open(page);
+  await login(page, GM);
+  await tab(page, 'record');
+  await page.locator('[data-status="work"]').click();
+  await page.locator('#done').click();
+
+  // 開站前就有的紀錄不提醒
+  const ctx = await browser.newContext();
+  const viewer = await ctx.newPage();
+  await open(viewer, 50);
+  await expect(viewer.locator('[data-boss]', { hasText: 'Lv.30' })).toContainText('👹');
+  await expect(viewer.locator('#alert-pop')).toBeHidden();
+
+  // GM 記錄傳聞 → 沒登入的觀戰者跳出提醒；記錄的人自己不跳
+  await page.locator('#note').fill('聽說要開長會');
+  await page.locator('[data-status="rumor"]').click();
+  await page.locator('#done').click();
+  const pop = viewer.locator('#alert-pop');
+  await expect(pop).toBeVisible();
+  await expect(pop).toContainText('新情報');
+  await expect(pop).toContainText('Lv.30 魔王・傳聞 09:12：聽說要開長會');
+  await expect(page.locator('#alert-pop')).toBeHidden();
+
+  // 點提醒 → 切到 Lv.30
+  await viewer.locator('#alert-body').click();
+  await expect(pop).toBeHidden();
+  await expect(viewer.locator('.now .label')).toContainText('Lv.30');
+
+  // 關閉提醒後不再跳出，重新整理後仍記得
+  await tab(viewer, 'settings');
+  await viewer.locator('#toggle-alerts').click();
+  await expect(viewer.locator('#alert-card')).toContainText('🔕 關閉');
+  await viewer.reload();
+  await expect(viewer.locator('body.ready')).toBeAttached();
+  await tab(viewer, 'settings');
+  await expect(viewer.locator('#alert-card')).toContainText('🔕 關閉');
+  await page.clock.setFixedTime(new Date(NOW.getTime() + 60_000)); // 和上線同一分鐘的話，魔王選單顯示哪個狀態不一定
+  await page.locator('[data-status="off"]').click();
+  await page.locator('#done').click();
+  await expect(viewer.locator('[data-boss]', { hasText: 'Lv.30' })).toContainText('🌙');
+  await expect(viewer.locator('#alert-pop')).toBeHidden();
+  await ctx.close();
+});

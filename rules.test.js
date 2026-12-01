@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  evaluateSchedule, evaluateDay, summarize, leavesWorkMinutes, leavesOverlap, taipeiMs, dateKey, minutesOf, addDays, dayType, leaveDays, renderTemplate, faultText, leaveSpanText, bossLabel, DEFAULT_TEMPLATES, maskEmail, fmtDurationShort, observedSince, parseHHMM as t, inOpenHours, siteOpenAt, siteOpenNowAt, hoursText, DEFAULT_HOURS, countOnline, deviceLabel,
+  evaluateSchedule, evaluateDay, summarize, leavesWorkMinutes, leavesOverlap, taipeiMs, dateKey, minutesOf, addDays, dayType, leaveDays, renderTemplate, faultText, leaveSpanText, bossLabel, DEFAULT_TEMPLATES, maskEmail, fmtDurationShort, observedSince, parseHHMM as t, inOpenHours, siteOpenAt, siteOpenNowAt, hoursText, DEFAULT_HOURS, countOnline, deviceLabel, shouldAlert,
 } from './rules.js';
 
 const at = (date, hhmm) => taipeiMs(date, hhmm);
@@ -398,4 +398,18 @@ test('裝置類型：把 User-Agent 轉成「系統・瀏覽器」短標籤', ()
   assert.equal(deviceLabel(cases[8][0], { touch: true }), 'iPad・Safari');
   // 格式與資料庫規則一致：英文短字＋「・」
   for (const [ua] of cases) assert.match(deviceLabel(ua), /^([A-Za-z]{1,10}・[A-Za-z]{1,10})?$/);
+});
+
+test('即時提醒：剛記錄的狀態與傳聞才提醒，補登的舊紀錄、很久才同步到的、已隱藏的不提醒', () => {
+  const now = at(D, '10:00');
+  const min = 60 * 1000;
+  assert.equal(shouldAlert({ status: 'work', at: now - 2 * min, loggedAt: now - min }, now), true);
+  assert.equal(shouldAlert({ status: 'rumor', note: '聽說', at: now, loggedAt: now }, now), true);
+  assert.equal(shouldAlert({ status: 'work', at: now - 30 * min, loggedAt: now }, now), true); // 晚 30 分才記：仍提醒
+  assert.equal(shouldAlert({ status: 'work', at: now - 61 * min, loggedAt: now }, now), false); // 補登 1 小時前的
+  assert.equal(shouldAlert({ status: 'work', at: now - 11 * min, loggedAt: now - 11 * min }, now), false); // 很久才同步到
+  assert.equal(shouldAlert({ status: 'work', at: now, loggedAt: now + 2 * min }, now), true); // 記錄者時鐘快一點
+  assert.equal(shouldAlert({ status: 'work', at: now }, now), true); // 沒有記錄時間：以發生時間判斷
+  assert.equal(shouldAlert({ status: 'work', at: now, loggedAt: now, deleted: true }, now), false);
+  assert.equal(shouldAlert({ status: 'bogus', at: now, loggedAt: now }, now), false);
 });

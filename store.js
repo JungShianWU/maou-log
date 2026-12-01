@@ -118,6 +118,7 @@ function sanitize(d, fallbackBoss = null) {
 const cache = { adventurers: [], bosses: [], events: [], leaves: [], settings: { templates: { ...DEFAULT_TEMPLATES }, overrides: {}, signupOpen: false, siteOpen: true, closedNote: '', ...DEFAULT_HOURS } };
 const changeListeners = new Set();
 const errorListeners = new Set();
+const addedListeners = new Set();
 const notify = () => changeListeners.forEach((f) => f());
 // kind：'read'（同步失敗）或 'write'（存檔失敗）
 const fail = (err, kind = 'write') => errorListeners.forEach((f) => f(err, kind));
@@ -179,6 +180,8 @@ function syncData(onFirst = () => {}) {
   let pending = 3;
   const first = () => { if (--pending === 0) flushFirst(); };
   const [a, b, z] = [once(first), once(first), once(first)];
+  let eventsSynced = false; // 日誌已和伺服器同步過一次：之後新增的才算「剛記錄」（開站時本機快取與伺服器的差異不算）
+  let eventsLoaded = false; // 這批監聽收到過第一份日誌
   const denied = (done) => (err) => {
     done();
     if (err.code !== 'permission-denied') { fail(err, 'read'); return; }
@@ -197,9 +200,21 @@ function syncData(onFirst = () => {}) {
       deniedRetries = 0;
       z(); notify();
     }, denied(z)),
-    onSnapshot(col('events'), (snap) => {
-      cache.events = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
-      a(); notify();
+    // includeMetadataChanges：開站先拿到本機快取、伺服器確認後資料沒變時，也要收到這次通知才知道「已同步」，
+    // 否則之後第一筆新日誌會被當成同步用的資料而不提醒
+    onSnapshot(col('events'), { includeMetadataChanges: true }, (snap) => {
+      const changes = snap.docChanges(); // 預設不含只有 metadata 改變的
+      // 別人剛新增的日誌（自己這個帳號記的、還沒送出的都不算）
+      const added = eventsSynced ? changes
+        .filter((c) => c.type === 'added' && !c.doc.metadata.hasPendingWrites && !(me() && c.doc.data().reporter === me()))
+        .map((c) => ({ id: c.doc.id, ...c.doc.data() })) : [];
+      if (!snap.metadata.fromCache) eventsSynced = true;
+      if (changes.length || !eventsLoaded) { // 只有 metadata 改變（例如寫入被伺服器確認）時資料沒變，不重繪
+        eventsLoaded = true;
+        cache.events = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+        a(); notify();
+      }
+      if (added.length) addedListeners.forEach((f) => f(added));
     }, denied(a)),
     onSnapshot(col('leaves'), (snap) => {
       cache.leaves = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
@@ -417,6 +432,8 @@ export const store = {
   async getAll() { return cache; },
   onChange(fn) { changeListeners.add(fn); },
   onError(fn) { errorListeners.add(fn); },
+  // 別人新增日誌時呼叫 fn(新增的日誌陣列)；開站時載入的、自己記的不算
+  onEventsAdded(fn) { addedListeners.add(fn); },
 
   async addEvent({ boss, at, status, note = '' }) {
     const ref = doc(col('events'));

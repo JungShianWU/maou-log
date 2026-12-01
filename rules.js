@@ -508,3 +508,15 @@ export const DEFAULT_TEMPLATES = {
 };
 
 export const TEMPLATE_VARS = ['魔王', '狀態', '時間', '日期', '旁白', '上線時間', '可下線', '觀察時數', '晚上線', '失誤', '假別', '時段'];
+
+// ---------- 即時提醒 ----------
+// 有人新增狀態或傳聞時，開著網站的人跳出提醒；只提醒「剛記錄、剛發生」的：
+// 補登的舊紀錄（發生在 1 小時前）、記錄時間已過 10 分鐘的（例如斷線很久才同步到）都不提醒。
+// 記錄時間是記錄者的電腦時間，可能比這台快一點，所以用絕對值容許誤差
+export const ALERT_LOGGED_MS = 10 * 60 * 1000;
+export const ALERT_AT_MS = 60 * 60 * 1000;
+export function shouldAlert(e, now) {
+  if (!e || e.deleted || !Object.hasOwn(STATUSES, e.status) || !Number.isFinite(e.at)) return false;
+  const logged = Number.isFinite(e.loggedAt) ? e.loggedAt : e.at;
+  return Math.abs(now - logged) <= ALERT_LOGGED_MS && now - e.at <= ALERT_AT_MS;
+}
