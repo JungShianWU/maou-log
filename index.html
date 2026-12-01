@@ -798,16 +798,10 @@ const alertLine = (e) => {
   return s.rumor ? `${s.emoji} ${boss}・傳聞 ${R.fmtMin(R.minutesOf(e.at))}：${e.note || ''}`
     : `${s.emoji} ${boss}・${s.label} ${R.fmtMin(R.minutesOf(e.at))}${e.note ? `（${e.note}）` : ''}`;
 };
-const ALERT_SHOW_MS = 8000;
 const alertPop = $('#alert-pop');
 let alertBoss = null;
-function hideAlert() { alertPop.hidden = true; clearTimeout(hideAlert.t); hideAlert.t = null; }
-// 分頁在背景時不倒數，切回來才開始算，才不會沒看到就消失
-function scheduleHide() {
-  if (alertPop.hidden || document.hidden || hideAlert.t) return;
-  hideAlert.t = setTimeout(hideAlert, ALERT_SHOW_MS);
-}
-document.addEventListener('visibilitychange', scheduleHide);
+// 提醒不會自動消失，等使用者按 ✕（或點提醒切到魔王）才關閉
+function hideAlert() { alertPop.hidden = true; }
 function goToBoss(id) {
   hideAlert();
   if (!id || !visibleBosses().some((b) => b.id === id)) return;
@@ -817,22 +811,18 @@ function goToBoss(id) {
 }
 $('#alert-body').onclick = () => goToBoss(alertBoss);
 $('#alert-close').onclick = hideAlert;
-let alertList = []; // 提醒還沒消失前陸續進來的都累加（分頁在背景時切回來才看得到全部）
+// 只留最新一則：新情報進來就取代上一則
 function showAlert(added) {
-  const list = alertList = alertPop.hidden ? added : [...alertList, ...added];
-  const lines = list.slice(-3).map(alertLine); // 一次很多筆時只列最新 3 筆
-  alertBoss = list[list.length - 1].boss;
-  $('#alert-body').innerHTML = `<div class="alert-title">📣 ${list.length > 1 ? `${list.length} 則新情報` : '新情報'}</div>`
-    + lines.map((l) => `<div class="alert-line">${esc(l)}</div>`).join('');
+  const latest = added[added.length - 1];
+  const line = alertLine(latest);
+  alertBoss = latest.boss;
+  $('#alert-body').innerHTML = `<div class="alert-title">📣 新情報</div><div class="alert-line">${esc(line)}</div>`;
   alertPop.hidden = false;
-  clearTimeout(hideAlert.t); hideAlert.t = null;
-  scheduleHide();
   if (document.hidden && canNotify() && Notification.permission === 'granted') {
     try {
-      // 同一個瀏覽器開多個分頁時，tag 相同的通知只會留一則
-      const n = new Notification(added.length > 1 ? `📣 ${added.length} 則新情報` : '📣 新情報', { body: added.slice(-3).map(alertLine).join('\n'), tag: `maou-log:${added[added.length - 1].id}` });
-      const boss = added[added.length - 1].boss; // 點哪則通知就到那則寫的魔王
-      n.onclick = () => { window.focus(); goToBoss(boss); n.close(); };
+      // tag 固定：新的通知取代舊的，只留最新一則（同一個瀏覽器開多個分頁也只留一則）
+      const n = new Notification('📣 新情報', { body: line, tag: 'maou-log:alert', renotify: true });
+      n.onclick = () => { window.focus(); goToBoss(latest.boss); n.close(); };
     } catch { /* Android Chrome 等只允許從 Service Worker 發通知：網頁裡的提醒照常顯示 */ }
   }
 }

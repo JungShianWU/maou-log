@@ -1358,7 +1358,7 @@ test('網站關閉時 GM：輸入中也看到提示列；重新整理不會先�
   expect(await page.evaluate(() => !!window.__closedSeen)).toBe(false);
 });
 
-test('即時提醒：有人記錄新狀態或傳聞，開著網站的觀戰者（含沒登入的）跳出提醒，點一下切到那隻魔王；可以關閉', async ({ page, browser }) => {
+test('即時提醒：有人記錄新狀態或傳聞，開著網站的觀戰者（含沒登入的）跳出提醒，只留最新一則，按 ✕ 才關閉，點一下切到那隻魔王；選單可以關閉提醒', async ({ page, browser }) => {
   await open(page);
   await login(page, GM);
   await tab(page, 'record');
@@ -1382,7 +1382,22 @@ test('即時提醒：有人記錄新狀態或傳聞，開著網站的觀戰者�
   await expect(pop).toContainText('Lv.30 魔王・傳聞 09:12：聽說要開長會');
   await expect(page.locator('#alert-pop')).toBeHidden();
 
+  // 再來一筆：只留最新一則
+  await page.clock.setFixedTime(new Date(NOW.getTime() + 60_000));
+  await page.locator('[data-status="back"]').click();
+  await page.locator('#done').click();
+  await expect(pop).toContainText('Lv.30 魔王・在王座上 09:13');
+  await expect(pop).not.toContainText('聽說要開長會');
+
+  // 按 ✕ 關閉
+  await viewer.locator('#alert-close').click();
+  await expect(pop).toBeHidden();
+
   // 點提醒 → 切到 Lv.30
+  await page.clock.setFixedTime(new Date(NOW.getTime() + 120_000));
+  await page.locator('[data-status="away"]').click();
+  await page.locator('#done').click();
+  await expect(pop).toContainText('王座無人 09:14');
   await viewer.locator('#alert-body').click();
   await expect(pop).toBeHidden();
   await expect(viewer.locator('.now .label')).toContainText('Lv.30');
@@ -1395,7 +1410,7 @@ test('即時提醒：有人記錄新狀態或傳聞，開著網站的觀戰者�
   await expect(viewer.locator('body.ready')).toBeAttached();
   await tab(viewer, 'settings');
   await expect(viewer.locator('#alert-card')).toContainText('🔕 關閉');
-  await page.clock.setFixedTime(new Date(NOW.getTime() + 60_000)); // 和上線同一分鐘的話，魔王選單顯示哪個狀態不一定
+  await page.clock.setFixedTime(new Date(NOW.getTime() + 180_000)); // 和前一筆同一分鐘的話，魔王選單顯示哪個狀態不一定
   await page.locator('[data-status="off"]').click();
   await page.locator('#done').click();
   await expect(viewer.locator('[data-boss]', { hasText: 'Lv.30' })).toContainText('🌙');
