@@ -1083,8 +1083,10 @@ function renderRecord() {
   const cur = last && R.dateKey(last.at) === today ? last : null;
   const st = cur ? R.STATUSES[cur.status] : null;
   const offNow = cur?.status === 'off'; // 下線多久照實際時間算，不受 19:00 影響
-  const since = !cur ? 0 : offNow ? Math.max(0, nowMin() - R.minutesOf(cur.at)) : R.observedSince(R.minutesOf(cur.at), nowMin());
-  const stopped = !!cur && !offNow && nowMin() > R.SCHEDULE.observeEnd && R.minutesOf(cur.at) < R.SCHEDULE.observeEnd; // 19:00 後沒人觀察，計時停在 19:00
+  // 連續記錄相同狀態時，從第一筆開始算
+  const startMin = cur ? R.minutesOf(R.statusStartAt(bossEvents().filter((e) => !isRumor(e) && R.dateKey(e.at) === today))) : 0;
+  const since = !cur ? 0 : offNow ? Math.max(0, nowMin() - startMin) : R.observedSince(startMin, nowMin());
+  const stopped = !!cur && !offNow && nowMin() > R.SCHEDULE.observeEnd && startMin < R.SCHEDULE.observeEnd; // 19:00 後沒人觀察，計時停在 19:00
   const info = dayInfo(today);
   const exp = Math.min(100, (day.workMinutes / (day.requiredMinutes || R.SCHEDULE.dailyMinutes)) * 100);
   const todayLeave = day.leaves.length
@@ -1105,7 +1107,7 @@ function renderRecord() {
         <div class="emoji" style="--c:${st ? st.color : 'var(--white)'}">${st ? st.emoji : (day.state === 'leave' ? '🏝️' : '❔')}</div>
         <div>
           <div class="label"><span class="who">${who}</span> <span class="state">${st ? `<b>${st.label}</b>` : (day.state === 'leave' ? '<b>閉關中</b>' : '尚未上線<span class="blink">_</span>')}</span></div>
-          <div class="muted small num">${cur ? `從 ${R.fmtMin(R.minutesOf(cur.at))} 開始${since || offNow || R.minutesOf(cur.at) < R.SCHEDULE.observeEnd ? `・已 ${R.fmtDuration(since)}` : ''}${stopped ? `（算到 ${R.fmtMin(R.SCHEDULE.observeEnd)}）` : ''}` : (info.workday ? '冒險日' : `休戰日${info.reason ? '・' + esc(info.reason) : ''}`)}
+          <div class="muted small num">${cur ? `從 ${R.fmtMin(startMin)} 開始${since || offNow || startMin < R.SCHEDULE.observeEnd ? `・已 ${R.fmtDuration(since)}` : ''}${stopped ? `（算到 ${R.fmtMin(R.SCHEDULE.observeEnd)}）` : ''}` : (info.workday ? '冒險日' : `休戰日${info.reason ? '・' + esc(info.reason) : ''}`)}
             ${todayLeave ? `<br>閉關：${esc(todayLeave)}` : ''}</div>
         </div>
       </div>

@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  evaluateSchedule, evaluateDay, summarize, leavesWorkMinutes, leavesOverlap, taipeiMs, dateKey, minutesOf, addDays, dayType, leaveDays, renderTemplate, faultText, leaveSpanText, bossLabel, DEFAULT_TEMPLATES, maskEmail, fmtDurationShort, observedSince, parseHHMM as t, inOpenHours, siteOpenAt, siteOpenNowAt, hoursText, DEFAULT_HOURS, countOnline, deviceLabel, shouldAlert,
+  evaluateSchedule, evaluateDay, summarize, leavesWorkMinutes, leavesOverlap, taipeiMs, dateKey, minutesOf, addDays, dayType, leaveDays, renderTemplate, faultText, leaveSpanText, bossLabel, DEFAULT_TEMPLATES, maskEmail, fmtDurationShort, observedSince, statusStartAt, parseHHMM as t, inOpenHours, siteOpenAt, siteOpenNowAt, hoursText, DEFAULT_HOURS, countOnline, deviceLabel, shouldAlert,
 } from './rules.js';
 
 const at = (date, hhmm) => taipeiMs(date, hhmm);
@@ -263,6 +263,14 @@ test('19:00 後停止計時：今天還沒下線的時段只算到 19:00', () =>
   assert.equal(observedSince(t('17:35'), t('20:22')), 85);
   assert.equal(observedSince(t('17:35'), t('18:00')), 25);
   assert.equal(observedSince(t('19:30'), t('20:00')), 0);
+});
+
+test('statusStartAt：連續相同狀態從第一筆起算', () => {
+  const ev = (hhmm, status) => ({ at: at(D, hhmm), status });
+  assert.equal(statusStartAt([]), null);
+  assert.equal(statusStartAt([ev('09:58', 'away')]), at(D, '09:58'));
+  assert.equal(statusStartAt([ev('11:09', 'away'), ev('09:58', 'away')]), at(D, '09:58'));
+  assert.equal(statusStartAt([ev('09:00', 'away'), ev('09:30', 'back'), ev('10:00', 'away'), ev('11:00', 'away')]), at(D, '10:00'));
 });
 
 test('leaveSpanText', () => {

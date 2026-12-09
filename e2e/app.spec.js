@@ -1417,3 +1417,17 @@ test('即時提醒：有人記錄新狀態或傳聞，開著網站的觀戰者�
   await expect(viewer.locator('#alert-pop')).toBeHidden();
   await ctx.close();
 });
+
+test('連續記錄相同狀態：從第一筆開始算，最後情報仍是最新一筆', async ({ page, request }) => {
+  await put(request, 'boards/main/events/w1', { boss: 'b30', at: new Date('2026-11-24T09:00:00+08:00').getTime(), status: 'work', note: '', by: GM.uid });
+  await put(request, 'boards/main/events/a1', { boss: 'b30', at: new Date('2026-11-24T09:58:00+08:00').getTime(), status: 'away', note: '', by: GM.uid });
+  await put(request, 'boards/main/events/a2', { boss: 'b30', at: new Date('2026-11-24T11:09:00+08:00').getTime(), status: 'away', note: '', by: GM.uid });
+  await page.clock.setFixedTime(new Date('2026-11-24T11:19:00+08:00'));
+  await skipTutorial(page);
+  await page.route('https://cdn.jsdelivr.net/gh/ruyut/TaiwanCalendar/**', (route) => route.fulfill({ json: [] }));
+  await page.route('https://api.ipify.org/**', (route) => route.fulfill({ json: { ip: '203.0.113.7' } }));
+  await page.goto('/?emulator');
+  await chip(page, 30).click();
+  await expect(page.locator('.now')).toContainText('從 09:58 開始・已 1 小時 21 分');
+  await expect(page.locator('.facts')).toContainText('11:09');
+});

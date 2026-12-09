@@ -289,6 +289,19 @@ export function evaluateSchedule(arrival, leaves = []) {
   };
 }
 
+// 目前狀態從什麼時候開始：最後一筆往前連續相同狀態的紀錄算同一段，取最早那筆的時間
+// events: 同一天的狀態紀錄（不含傳聞）[{ at: ms, status }]
+export function statusStartAt(events) {
+  const evs = [...events].sort((a, b) => b.at - a.at);
+  if (!evs.length) return null;
+  let start = evs[0].at;
+  for (const e of evs) {
+    if (e.status !== evs[0].status) break;
+    start = e.at;
+  }
+  return start;
+}
+
 // 目前狀態持續了多久（分鐘）：只算到 19:00（之後沒人觀察）
 export function observedSince(startMin, nowMin) {
   return Math.max(0, Math.min(nowMin, SCHEDULE.observeEnd) - startMin);
